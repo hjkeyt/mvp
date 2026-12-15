@@ -1,0 +1,498 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FlowBudget — учёт расходов</title>
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Unbounded:wght@600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+
+<script src="https://cdn.tailwindcss.com"></script>
+<script>
+tailwind.config = {
+  theme: {
+    extend: {
+      fontFamily: {
+        sans: ['Manrope','system-ui','sans-serif'],
+        display: ['Unbounded','Manrope','sans-serif']
+      }
+    }
+  }
+}
+</script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+
+  <link rel="stylesheet" href="style.css">
+</head>
+
+<body class="bg-[#f3f4fa] text-slate-900 min-h-screen relative overflow-x-hidden antialiased">
+
+<!-- Фоновые пятна -->
+<div class="pointer-events-none fixed inset-0 overflow-hidden" aria-hidden="true">
+  <div class="absolute -top-32 -left-32 w-[480px] h-[480px] rounded-full bg-indigo-300/30 blur-[130px]"></div>
+  <div class="absolute top-40 -right-40 w-[520px] h-[520px] rounded-full bg-violet-300/30 blur-[140px]"></div>
+  <div class="absolute bottom-0 left-1/3 w-[420px] h-[420px] rounded-full bg-amber-200/30 blur-[130px]"></div>
+</div>
+
+<div class="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-20">
+
+  <!-- Шапка -->
+  <header class="flex flex-wrap items-center justify-between gap-4 py-5 sm:py-6 fade-up">
+    <div class="flex items-center gap-3">
+      <div class="w-11 h-11 rounded-2xl bg-gradient-to-br from-indigo-600 to-violet-600 text-white grid place-items-center text-lg shadow-lg shadow-indigo-600/30">
+        <i class="fa-solid fa-wallet"></i>
+      </div>
+      <div>
+        <p class="font-display text-[16px] sm:text-[17px] leading-none tracking-tight">Flow<span class="text-indigo-600">Budget</span></p>
+        <p class="text-xs sm:text-[13px] text-slate-500 font-semibold mt-1.5">учёт личных расходов</p>
+      </div>
+    </div>
+    <div class="flex items-center gap-2">
+      <div class="hidden md:flex items-center gap-2 bg-white border border-slate-200/80 rounded-full px-4 py-2.5 text-sm font-bold text-slate-700 shadow-sm">
+        <i class="fa-regular fa-calendar text-indigo-600"></i>
+        <span id="todayLabel">—</span>
+      </div>
+      <button type="button" class="btn-export inline-flex items-center gap-2 bg-white border border-slate-200 rounded-full px-4 py-2.5 text-sm font-bold text-slate-700 shadow-sm hover:border-indigo-300 hover:text-indigo-700 transition">
+        <i class="fa-solid fa-file-csv text-indigo-600"></i><span class="hidden sm:inline">Экспорт CSV</span>
+      </button>
+      <button type="button" class="btn-budget inline-flex items-center gap-2 bg-slate-950 text-white rounded-full px-4 py-2.5 text-sm font-bold shadow-lg shadow-slate-950/20 hover:bg-slate-800 transition">
+        <i class="fa-solid fa-piggy-bank text-amber-300"></i><span class="hidden sm:inline">Бюджет</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Герой-блок с итогом за месяц -->
+  <section class="relative overflow-hidden rounded-[28px] bg-slate-950 text-white shadow-2xl shadow-indigo-950/25 fade-up d1">
+    <div class="absolute inset-0 bg-gradient-to-br from-[#120e38] via-[#3730a3] to-[#7c3aed]"></div>
+    <div class="absolute inset-0 hero-dots opacity-60"></div>
+    <div class="absolute -right-24 -top-24 w-80 h-80 rounded-full border-[26px] border-white/10"></div>
+    <div class="absolute -right-6 top-24 w-44 h-44 rounded-full border-[18px] border-white/10 hidden sm:block"></div>
+    <div class="absolute left-1/3 -bottom-32 w-80 h-80 rounded-full bg-fuchsia-500/25 blur-[90px]"></div>
+
+    <div class="relative p-6 sm:p-8 lg:p-10 grid lg:grid-cols-[1.15fr_.85fr] gap-8 lg:gap-10">
+      <div class="min-w-0">
+        <div class="flex flex-wrap items-center gap-4">
+          <div>
+            <p class="text-[11px] font-extrabold tracking-[0.18em] text-indigo-200 uppercase mb-2">Период учёта</p>
+            <div class="inline-flex items-center gap-1.5 bg-white/10 border border-white/15 rounded-full p-1.5 backdrop-blur">
+              <button type="button" id="btnPrevMonth" title="Предыдущий месяц" class="w-9 h-9 rounded-full grid place-items-center bg-white/5 hover:bg-white/20 transition text-sm">
+                <i class="fa-solid fa-chevron-left"></i>
+              </button>
+              <div class="min-w-[148px] sm:min-w-[164px] text-center px-1">
+                <span id="heroMonthLabel" class="font-extrabold text-[15px] tracking-tight">—</span>
+              </div>
+              <button type="button" id="btnNextMonth" title="Следующий месяц" class="w-9 h-9 rounded-full grid place-items-center bg-white/5 hover:bg-white/20 transition text-sm">
+                <i class="fa-solid fa-chevron-right"></i>
+              </button>
+            </div>
+          </div>
+          <div class="hidden lg:flex items-center gap-2 text-xs font-bold text-indigo-100/80 bg-white/5 border border-white/10 rounded-full px-3.5 py-2">
+            <i class="fa-solid fa-cloud-arrow-up text-emerald-300"></i> Автосохранение в браузере
+          </div>
+        </div>
+
+        <p class="mt-8 text-[12px] font-extrabold tracking-[0.18em] text-indigo-200 uppercase">Всего потрачено за месяц</p>
+        <h1 id="heroTotal" class="mt-2 text-5xl sm:text-6xl xl:text-7xl font-extrabold tracking-tight leading-none" style="font-variant-numeric:tabular-nums;">0 ₽</h1>
+        <p id="heroSub" class="mt-3 text-indigo-100/80 font-semibold text-sm sm:text-[15px]">—</p>
+
+        <div class="mt-8 max-w-xl">
+          <div class="flex flex-wrap items-center justify-between gap-2 text-sm">
+            <span class="font-semibold text-indigo-100/90">Бюджет месяца: <b id="budgetAmountLabel" class="text-white font-extrabold">50 000 ₽</b></span>
+            <button type="button" class="btn-budget inline-flex items-center gap-1.5 text-xs font-extrabold bg-white/10 hover:bg-white/20 border border-white/15 rounded-full px-3 py-1.5 transition">
+              <i class="fa-solid fa-pen text-[9px]"></i> Изменить бюджет
+            </button>
+          </div>
+          <div class="mt-3 h-3 bg-white/15 rounded-full overflow-hidden">
+            <div id="budgetProgressBar" class="h-full rounded-full transition-all duration-700" style="width:0%;background:linear-gradient(90deg,#6ee7b7,#67e8f9);"></div>
+          </div>
+          <div class="mt-2 flex items-center justify-between text-xs font-bold text-indigo-200">
+            <span id="budgetRemainingText">—</span>
+            <span id="budgetPercentText">0% из бюджета</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-2 gap-3 content-start">
+        <div class="rounded-2xl bg-white/10 border border-white/10 backdrop-blur p-4 min-w-0">
+          <div class="flex items-center justify-between gap-2">
+            <p class="text-[11px] font-extrabold tracking-wider uppercase text-indigo-200">Сегодня</p>
+            <i class="fa-regular fa-calendar-day text-indigo-200"></i>
+          </div>
+          <p id="statToday" class="mt-3 text-xl xl:text-2xl font-extrabold truncate" style="font-variant-numeric:tabular-nums;">0 ₽</p>
+          <p id="statTodayDate" class="mt-1 text-xs font-semibold text-indigo-100/70 truncate">—</p>
+        </div>
+        <div class="rounded-2xl bg-white/10 border border-white/10 backdrop-blur p-4 min-w-0">
+          <div class="flex items-center justify-between gap-2">
+            <p class="text-[11px] font-extrabold tracking-wider uppercase text-indigo-200">Средний день</p>
+            <i class="fa-solid fa-chart-column text-indigo-200"></i>
+          </div>
+          <p id="statAvg" class="mt-3 text-xl xl:text-2xl font-extrabold truncate" style="font-variant-numeric:tabular-nums;">0 ₽</p>
+          <p class="mt-1 text-xs font-semibold text-indigo-100/70 truncate">за каждый день месяца</p>
+        </div>
+        <div class="rounded-2xl bg-white/10 border border-white/10 backdrop-blur p-4 min-w-0">
+          <div class="flex items-center justify-between gap-2">
+            <p class="text-[11px] font-extrabold tracking-wider uppercase text-indigo-200">Покупок</p>
+            <i class="fa-solid fa-receipt text-indigo-200"></i>
+          </div>
+          <p id="statCount" class="mt-3 text-xl xl:text-2xl font-extrabold truncate">0</p>
+          <p id="statCountSub" class="mt-1 text-xs font-semibold text-indigo-100/70 truncate">—</p>
+        </div>
+        <div class="rounded-2xl bg-white/10 border border-white/10 backdrop-blur p-4 min-w-0">
+          <div class="flex items-center justify-between gap-2">
+            <p class="text-[11px] font-extrabold tracking-wider uppercase text-indigo-200">Самая крупная</p>
+            <i class="fa-solid fa-arrow-trend-up text-amber-300"></i>
+          </div>
+          <p id="statLargestAmount" class="mt-3 text-xl xl:text-2xl font-extrabold truncate" style="font-variant-numeric:tabular-nums;">—</p>
+          <p id="statLargestTitle" class="mt-1 text-xs font-semibold text-indigo-100/80 truncate">покупка не найдена</p>
+          <p id="statLargestMeta" class="text-[11px] font-semibold text-indigo-100/50 truncate">—</p>
+        </div>
+        <div class="col-span-2 rounded-2xl bg-white/[0.07] border border-white/10 backdrop-blur px-4 py-3.5 flex items-start gap-3">
+          <span class="w-8 h-8 shrink-0 rounded-xl bg-amber-300/20 text-amber-300 grid place-items-center text-sm"><i class="fa-solid fa-lightbulb"></i></span>
+          <p class="text-[13px] leading-relaxed font-semibold text-indigo-50/90">Совет: добавляйте комментарий к каждой записи — так через месяц будет видно, на что именно уходили деньги.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Основная сетка -->
+  <main class="grid lg:grid-cols-12 gap-5 mt-5">
+
+    <!-- Форма добавления -->
+    <section id="addFormCard" class="lg:col-span-4 bg-white rounded-[24px] border border-slate-200/70 shadow-[0_10px_40px_-15px_rgba(15,23,42,0.12)] p-5 sm:p-6 h-fit lg:sticky lg:top-5 fade-up d2 scroll-mt-5">
+      <div class="flex items-start gap-3">
+        <div class="w-11 h-11 shrink-0 rounded-2xl bg-indigo-50 text-indigo-600 grid place-items-center text-lg">
+          <i class="fa-solid fa-plus"></i>
+        </div>
+        <div>
+          <h2 class="text-lg font-extrabold tracking-tight leading-tight">Новая запись</h2>
+          <p class="text-[13px] font-semibold text-slate-400 mt-0.5 leading-snug">Сумма, категория и комментарий — сумма месяца пересчитается сама.</p>
+        </div>
+      </div>
+
+      <form id="expenseForm" class="mt-6 space-y-5" novalidate>
+        <div>
+          <label for="expAmount" class="label">Сумма расхода <span class="text-rose-500">*</span></label>
+          <div class="relative">
+            <input id="expAmount" type="text" inputmode="numeric" autocomplete="off" placeholder="0"
+              class="amount-input w-full rounded-2xl border border-slate-200 bg-slate-50 px-5 py-4 pr-16 text-[26px] leading-none font-extrabold outline-none transition focus:border-indigo-400 focus:bg-white focus:ring-4 focus:ring-indigo-100 placeholder:text-slate-300">
+            <span class="pointer-events-none absolute right-5 top-1/2 -translate-y-1/2 text-xl font-extrabold text-slate-400">₽</span>
+          </div>
+          <div class="mt-2.5 flex flex-wrap items-center gap-1.5">
+            <span class="text-xs font-extrabold text-slate-400 mr-1">Быстро:</span>
+            <button type="button" class="quick-amt" data-amount="200">200 ₽</button>
+            <button type="button" class="quick-amt" data-amount="500">500 ₽</button>
+            <button type="button" class="quick-amt" data-amount="1000">1 000 ₽</button>
+            <button type="button" class="quick-amt" data-amount="2000">2 000 ₽</button>
+          </div>
+        </div>
+
+        <div>
+          <label for="expTitle" class="label">На что потратили? <span class="text-rose-500">*</span></label>
+          <input id="expTitle" type="text" autocomplete="off" placeholder="Например: Продукты в магазине" class="field text-[15px]">
+        </div>
+
+        <div>
+          <div class="flex items-center justify-between" style="margin-bottom:8px;">
+            <span class="label" style="margin-bottom:0;">Категория</span>
+            <span id="selectedCatLabel" class="text-xs font-extrabold">Еда</span>
+          </div>
+          <div id="categoryPicker" class="grid grid-cols-3 gap-2"></div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label for="expDate" class="label">Дата</label>
+            <input id="expDate" type="date" class="field">
+          </div>
+          <div>
+            <span class="label">Способ оплаты</span>
+            <div id="paymentPicker" class="flex rounded-2xl bg-slate-100 p-1 gap-1"></div>
+          </div>
+        </div>
+
+        <div>
+          <div class="flex items-center justify-between" style="margin-bottom:8px;">
+            <label for="expComment" class="label" style="margin-bottom:0;">Комментарий</label>
+            <span class="text-[11px] font-extrabold text-slate-400 bg-slate-100 rounded-full px-2.5 py-1">необязательно</span>
+          </div>
+          <textarea id="expComment" rows="3" placeholder="Детали: что купили, где, с кем были…" class="field resize-none leading-relaxed"></textarea>
+          <p class="mt-1.5 text-[11px] font-semibold text-slate-400 leading-snug">Например: «Молоко, хлеб, сыр и фрукты на неделю»</p>
+        </div>
+
+        <div>
+          <span class="label">Частые записи</span>
+          <div class="flex flex-wrap gap-2">
+            <button type="button" class="preset-chip" data-title="Кофе с собой" data-amount="350" data-category="food" data-comment="Капучино перед работой"><i class="fa-solid fa-mug-hot text-indigo-500"></i>Кофе · 350 ₽</button>
+            <button type="button" class="preset-chip" data-title="Обед в кафе" data-amount="700" data-category="food" data-comment="Суп и второе"><i class="fa-solid fa-utensils text-indigo-500"></i>Обед · 700 ₽</button>
+            <button type="button" class="preset-chip" data-title="Такси" data-amount="550" data-category="transport" data-comment="Поездка по городу"><i class="fa-solid fa-taxi text-indigo-500"></i>Такси · 550 ₽</button>
+            <button type="button" class="preset-chip" data-title="Продукты на неделю" data-amount="1500" data-category="food" data-comment="Основные продукты домой"><i class="fa-solid fa-basket-shopping text-indigo-500"></i>Продукты · 1 500 ₽</button>
+          </div>
+        </div>
+
+        <button type="submit" class="group w-full inline-flex items-center justify-center gap-2.5 rounded-2xl bg-gradient-to-r from-indigo-600 to-violet-600 text-white font-extrabold text-[15px] py-4 shadow-lg shadow-indigo-600/30 hover:shadow-indigo-600/45 hover:-translate-y-px active:translate-y-0 transition">
+          <span class="w-7 h-7 rounded-full bg-white/20 grid place-items-center transition-transform duration-300 group-hover:rotate-90"><i class="fa-solid fa-plus text-xs"></i></span>
+          <span id="submitLabel">Добавить расход</span>
+        </button>
+        <p class="text-center text-[11px] font-semibold text-slate-400">Запись сразу появится в истории и в общей сумме месяца</p>
+      </form>
+    </section>
+
+    <!-- Графики -->
+    <div class="lg:col-span-8 grid md:grid-cols-2 gap-5 content-start">
+
+      <section class="bg-white rounded-[24px] border border-slate-200/70 shadow-[0_10px_40px_-15px_rgba(15,23,42,0.12)] p-5 sm:p-6 fade-up d2">
+        <div class="flex items-start justify-between gap-3">
+          <div>
+            <h3 class="font-extrabold text-[17px] tracking-tight leading-tight">По категориям</h3>
+            <p id="donutSubtitle" class="text-[13px] font-semibold text-slate-400 mt-0.5">Структура трат за месяц</p>
+          </div>
+          <span class="w-10 h-10 shrink-0 rounded-2xl bg-violet-50 text-violet-600 grid place-items-center"><i class="fa-solid fa-chart-pie"></i></span>
+        </div>
+
+        <div class="relative mx-auto mt-5 h-[228px] max-w-[290px]">
+          <canvas id="donutChart"></canvas>
+          <div class="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center px-12">
+            <span class="text-[10px] font-extrabold uppercase tracking-[0.14em] text-slate-400">Всего за месяц</span>
+            <span id="donutCenterTotal" class="mt-1 text-xl font-extrabold leading-tight text-slate-900 break-words" style="font-variant-numeric:tabular-nums;">0 ₽</span>
+            <span id="donutCenterSub" class="text-[11px] font-bold text-slate-400">—</span>
+          </div>
+        </div>
+
+        <div id="categoryList" class="mt-4 space-y-0.5"></div>
+        <div id="topCategoryNote" class="mt-4"></div>
+      </section>
+
+      <section class="bg-white rounded-[24px] border border-slate-200/70 shadow-[0_10px_40px_-15px_rgba(15,23,42,0.12)] p-5 sm:p-6 fade-up d3">
+        <div class="flex items-start justify-between gap-3">
+          <div>
+            <h3 class="font-extrabold text-[17px] tracking-tight leading-tight">Динамика по дням</h3>
+            <p id="barSubtitle" class="text-[13px] font-semibold text-slate-400 mt-0.5">Расходы по дням месяца</p>
+          </div>
+          <span class="w-10 h-10 shrink-0 rounded-2xl bg-indigo-50 text-indigo-600 grid place-items-center"><i class="fa-solid fa-chart-column"></i></span>
+        </div>
+
+        <div class="relative mt-5 h-[228px]">
+          <canvas id="barChart"></canvas>
+        </div>
+
+        <div class="grid grid-cols-3 gap-2 mt-5">
+          <div class="rounded-2xl bg-slate-50 border border-slate-100 p-3 text-center min-w-0">
+            <p class="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 truncate">Макс. день</p>
+            <p id="insightMaxDay" class="mt-1.5 font-extrabold text-[15px] truncate" style="font-variant-numeric:tabular-nums;">0 ₽</p>
+            <p id="insightMaxDayDate" class="text-[11px] font-bold text-slate-400 truncate">нет данных</p>
+          </div>
+          <div class="rounded-2xl bg-slate-50 border border-slate-100 p-3 text-center min-w-0">
+            <p class="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 truncate">Среднее</p>
+            <p id="insightAvg" class="mt-1.5 font-extrabold text-[15px] truncate" style="font-variant-numeric:tabular-nums;">0 ₽</p>
+            <p class="text-[11px] font-bold text-slate-400 truncate">в день</p>
+          </div>
+          <div class="rounded-2xl bg-slate-50 border border-slate-100 p-3 text-center min-w-0">
+            <p class="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 truncate">Активных дней</p>
+            <p id="insightDays" class="mt-1.5 font-extrabold text-[15px] truncate">0</p>
+            <p class="text-[11px] font-bold text-slate-400 truncate">с покупками</p>
+          </div>
+        </div>
+
+        <div class="mt-4 rounded-2xl bg-gradient-to-br from-indigo-50 to-violet-50 border border-indigo-100 p-4">
+          <div class="flex gap-3">
+            <span class="w-8 h-8 shrink-0 rounded-xl bg-white text-indigo-600 grid place-items-center shadow-sm text-sm"><i class="fa-solid fa-bullseye"></i></span>
+            <p class="text-[13px] leading-relaxed font-semibold text-indigo-950/80">Нажимайте на категорию на диаграмме или в списке ниже — история отфильтруется по ней.</p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <!-- История -->
+  <section id="historySection" class="bg-white rounded-[24px] border border-slate-200/70 shadow-[0_10px_40px_-15px_rgba(15,23,42,0.12)] p-5 sm:p-7 mt-5 fade-up d3 scroll-mt-5">
+    <div class="flex flex-wrap items-start justify-between gap-4">
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-11 h-11 shrink-0 rounded-2xl bg-slate-950 text-white grid place-items-center">
+          <i class="fa-solid fa-list-ul"></i>
+        </div>
+        <div class="min-w-0">
+          <div class="flex items-center gap-2 flex-wrap">
+            <h2 class="text-xl font-extrabold tracking-tight leading-tight">История расходов</h2>
+            <span id="historyCount" class="text-[11px] font-extrabold bg-indigo-50 text-indigo-700 border border-indigo-100 rounded-full px-2.5 py-1 leading-none">0 записей</span>
+          </div>
+          <p id="historyMonthLabel" class="text-sm font-semibold text-slate-400 mt-1 truncate">—</p>
+        </div>
+      </div>
+      <div class="rounded-2xl bg-slate-950 text-white px-5 py-3.5 text-right shadow-lg shadow-slate-950/15 shrink-0">
+        <p class="text-[10px] font-extrabold uppercase tracking-[0.14em] text-indigo-300">Итого за месяц</p>
+        <p id="historyTotal" class="text-lg sm:text-xl font-extrabold leading-tight mt-0.5" style="font-variant-numeric:tabular-nums;">0 ₽</p>
+      </div>
+    </div>
+
+    <div class="mt-6 grid md:grid-cols-[1fr_auto] gap-3">
+      <div class="relative">
+        <i class="fa-solid fa-magnifying-glass absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 text-sm pointer-events-none"></i>
+        <input id="searchInput" type="text" autocomplete="off" placeholder="Поиск по названию, комментарию или категории…" class="field !pl-11 !py-3.5 !rounded-2xl">
+      </div>
+      <div class="flex gap-2">
+        <select id="sortSelect" class="field !py-3.5 !rounded-2xl !w-auto flex-1 md:flex-none md:min-w-[190px] cursor-pointer">
+          <option value="new">Сначала новые</option>
+          <option value="old">Сначала старые</option>
+          <option value="sum-desc">По сумме: от больших</option>
+          <option value="sum-asc">По сумме: от маленьких</option>
+        </select>
+        <button type="button" class="btn-export shrink-0 inline-flex items-center gap-2 rounded-2xl border border-slate-200 bg-white px-4 py-3.5 text-sm font-extrabold text-slate-700 hover:border-indigo-300 hover:text-indigo-700 transition" title="Экспорт за месяц в CSV">
+          <i class="fa-solid fa-file-csv text-indigo-600"></i><span class="hidden sm:inline">CSV</span>
+        </button>
+        <button type="button" id="btnClear" class="shrink-0 inline-flex items-center gap-2 rounded-2xl border border-rose-100 bg-rose-50 px-4 py-3.5 text-sm font-extrabold text-rose-600 hover:bg-rose-100 transition" title="Очистить все записи">
+          <i class="fa-solid fa-trash-can"></i><span class="hidden sm:inline">Очистить</span>
+        </button>
+      </div>
+    </div>
+
+    <div id="filterPills" class="mt-4 flex gap-2 overflow-x-auto pb-1 no-scrollbar"></div>
+
+    <div id="filteredInfo" class="hidden mt-3 items-center justify-between gap-3 rounded-2xl bg-indigo-50 border border-indigo-100 text-indigo-900 px-4 py-3">
+      <p id="filteredInfoText" class="text-sm font-bold leading-snug">—</p>
+      <button type="button" id="btnResetFilters" class="shrink-0 text-sm font-extrabold underline underline-offset-2 hover:text-indigo-700">Сбросить</button>
+    </div>
+
+    <div id="expenseList" class="mt-3"></div>
+
+    <div class="mt-6 pt-4 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3">
+      <p class="text-xs font-semibold text-slate-400">Нажмите карандаш, чтобы изменить запись, или корзину — чтобы удалить с возвратом.</p>
+      <button type="button" id="btnLoadSamples" class="inline-flex items-center gap-2 text-xs font-extrabold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-100 rounded-full px-3.5 py-2 transition">
+        <i class="fa-solid fa-wand-magic-sparkles"></i> Загрузить примеры данных
+      </button>
+    </div>
+  </section>
+
+  <!-- Преимущества -->
+  <section class="grid sm:grid-cols-3 gap-4 mt-5 fade-up d4">
+    <div class="bg-white rounded-[22px] border border-slate-200/70 p-5 flex gap-3 shadow-sm">
+      <span class="w-10 h-10 shrink-0 rounded-2xl bg-indigo-50 text-indigo-600 grid place-items-center"><i class="fa-solid fa-calculator"></i></span>
+      <div>
+        <p class="font-extrabold text-[15px] leading-tight">Подсчёт за месяц</p>
+        <p class="text-[13px] font-semibold text-slate-400 leading-relaxed mt-1">Общая сумма, средний расход в день и остаток бюджета считаются автоматически.</p>
+      </div>
+    </div>
+    <div class="bg-white rounded-[22px] border border-slate-200/70 p-5 flex gap-3 shadow-sm">
+      <span class="w-10 h-10 shrink-0 rounded-2xl bg-emerald-50 text-emerald-600 grid place-items-center"><i class="fa-solid fa-comment-dots"></i></span>
+      <div>
+        <p class="font-extrabold text-[15px] leading-tight">Комментарии к тратам</p>
+        <p class="text-[13px] font-semibold text-slate-400 leading-relaxed mt-1">Уточняйте детали покупки — потом легко найти нужную запись через поиск.</p>
+      </div>
+    </div>
+    <div class="bg-white rounded-[22px] border border-slate-200/70 p-5 flex gap-3 shadow-sm">
+      <span class="w-10 h-10 shrink-0 rounded-2xl bg-amber-50 text-amber-600 grid place-items-center"><i class="fa-solid fa-chart-pie"></i></span>
+      <div>
+        <p class="font-extrabold text-[15px] leading-tight">Аналитика по категориям</p>
+        <p class="text-[13px] font-semibold text-slate-400 leading-relaxed mt-1">Еда, развлечения, хобби, транспорт и другие категории — с наглядными графиками.</p>
+      </div>
+    </div>
+  </section>
+
+  <footer class="mt-10 text-center">
+    <p class="text-xs font-semibold text-slate-400">FlowBudget · данные хранятся только в вашем браузере и никуда не отправляются</p>
+    <p class="text-[11px] font-semibold text-slate-300 mt-1">© <span id="yearNow">2026</span> · Сделано для удобного учёта личных финансов</p>
+  </footer>
+</div>
+
+<!-- Мобильная кнопка добавления -->
+<button type="button" id="fabAdd" class="lg:hidden fixed bottom-5 right-5 z-40 w-14 h-14 rounded-full bg-gradient-to-br from-indigo-600 to-violet-600 text-white shadow-xl shadow-indigo-600/40 grid place-items-center text-xl active:scale-95 transition" title="Добавить расход">
+  <i class="fa-solid fa-plus"></i>
+</button>
+
+<!-- Модальное окно редактирования -->
+<div id="editModal" class="fixed inset-0 z-[80] hidden items-center justify-center p-4">
+  <div class="absolute inset-0 bg-slate-950/60 backdrop-blur-sm" data-close="editModal"></div>
+  <div class="modal-panel relative bg-white w-full max-w-lg rounded-[24px] shadow-2xl max-h-[92vh] overflow-y-auto no-scrollbar">
+    <div class="sticky top-0 bg-white/95 backdrop-blur px-6 py-5 border-b border-slate-100 flex items-start justify-between gap-4 z-10">
+      <div>
+        <h3 class="text-lg font-extrabold tracking-tight leading-tight">Редактировать запись</h3>
+        <p class="text-[13px] font-semibold text-slate-400 mt-0.5">Измените данные и сохраните — итоги месяца обновятся.</p>
+      </div>
+      <button type="button" data-close="editModal" class="w-9 h-9 shrink-0 rounded-full bg-slate-100 hover:bg-slate-200 grid place-items-center text-slate-500 transition"><i class="fa-solid fa-xmark"></i></button>
+    </div>
+    <form id="editForm" class="p-6 space-y-5" novalidate>
+      <div>
+        <label for="eAmount" class="label">Сумма расхода <span class="text-rose-500">*</span></label>
+        <div class="relative">
+          <input id="eAmount" type="text" inputmode="numeric" autocomplete="off" placeholder="0" class="amount-input w-full rounded-2xl border border-slate-200 bg-slate-50 px-5 py-4 pr-14 text-2xl font-extrabold outline-none transition focus:border-indigo-400 focus:bg-white focus:ring-4 focus:ring-indigo-100 placeholder:text-slate-300">
+          <span class="pointer-events-none absolute right-5 top-1/2 -translate-y-1/2 text-lg font-extrabold text-slate-400">₽</span>
+        </div>
+      </div>
+      <div>
+        <label for="eTitle" class="label">Название <span class="text-rose-500">*</span></label>
+        <input id="eTitle" type="text" autocomplete="off" placeholder="На что потратили?" class="field text-[15px]">
+      </div>
+      <div>
+        <div class="flex items-center justify-between" style="margin-bottom:8px;">
+          <span class="label" style="margin-bottom:0;">Категория</span>
+          <span id="editSelectedCatLabel" class="text-xs font-extrabold">Еда</span>
+        </div>
+        <div id="editCategoryPicker" class="grid grid-cols-3 gap-2"></div>
+      </div>
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label for="eDate" class="label">Дата</label>
+          <input id="eDate" type="date" class="field">
+        </div>
+        <div>
+          <span class="label">Способ оплаты</span>
+          <div id="editPaymentPicker" class="flex rounded-2xl bg-slate-100 p-1 gap-1"></div>
+        </div>
+      </div>
+      <div>
+        <label for="eComment" class="label">Комментарий</label>
+        <textarea id="eComment" rows="3" placeholder="Детали покупки…" class="field resize-none leading-relaxed"></textarea>
+      </div>
+      <div class="flex gap-3 pt-1">
+        <button type="button" data-close="editModal" class="flex-1 rounded-2xl border border-slate-200 bg-white py-3.5 font-extrabold text-slate-700 hover:bg-slate-50 transition">Отмена</button>
+        <button type="submit" class="flex-1 rounded-2xl bg-gradient-to-r from-indigo-600 to-violet-600 text-white py-3.5 font-extrabold shadow-lg shadow-indigo-600/25 hover:shadow-indigo-600/40 transition inline-flex items-center justify-center gap-2">
+          <i class="fa-solid fa-check text-sm"></i> Сохранить
+        </button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Модальное окно бюджета -->
+<div id="budgetModal" class="fixed inset-0 z-[80] hidden items-center justify-center p-4">
+  <div class="absolute inset-0 bg-slate-950/60 backdrop-blur-sm" data-close="budgetModal"></div>
+  <div class="modal-panel relative bg-white w-full max-w-sm rounded-[24px] shadow-2xl overflow-hidden">
+    <form id="budgetForm" class="p-6" novalidate>
+      <div class="w-12 h-12 rounded-2xl bg-amber-50 text-amber-600 grid place-items-center text-xl mx-auto"><i class="fa-solid fa-piggy-bank"></i></div>
+      <h3 class="mt-4 text-center text-lg font-extrabold tracking-tight">Месячный бюджет</h3>
+      <p class="mt-1 text-center text-[13px] font-semibold text-slate-400 leading-relaxed">Укажите лимит на месяц — приложение покажет, сколько уже потрачено и сколько осталось.</p>
+      <label for="budgetInput" class="label mt-5">Лимит, ₽</label>
+      <div class="relative">
+        <input id="budgetInput" type="text" inputmode="numeric" autocomplete="off" placeholder="50 000" class="amount-input w-full rounded-2xl border border-slate-200 bg-slate-50 px-5 py-4 pr-14 text-2xl font-extrabold outline-none transition focus:border-indigo-400 focus:bg-white focus:ring-4 focus:ring-indigo-100 placeholder:text-slate-300">
+        <span class="pointer-events-none absolute right-5 top-1/2 -translate-y-1/2 text-lg font-extrabold text-slate-400">₽</span>
+      </div>
+      <div class="flex gap-3 mt-6">
+        <button type="button" data-close="budgetModal" class="flex-1 rounded-2xl border border-slate-200 bg-white py-3.5 font-extrabold text-slate-700 hover:bg-slate-50 transition">Отмена</button>
+        <button type="submit" class="flex-1 rounded-2xl bg-slate-950 text-white py-3.5 font-extrabold shadow-lg shadow-slate-950/20 hover:bg-slate-800 transition">Сохранить</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Модальное подтверждение -->
+<div id="confirmModal" class="fixed inset-0 z-[90] hidden items-center justify-center p-4">
+  <div class="absolute inset-0 bg-slate-950/60 backdrop-blur-sm" data-close="confirmModal"></div>
+  <div class="modal-panel relative bg-white w-full max-w-sm rounded-[24px] shadow-2xl p-6 text-center">
+    <div class="w-12 h-12 mx-auto rounded-full bg-rose-50 text-rose-600 grid place-items-center text-lg"><i class="fa-solid fa-triangle-exclamation"></i></div>
+    <h3 id="confirmTitle" class="mt-4 text-lg font-extrabold tracking-tight">Вы уверены?</h3>
+    <p id="confirmText" class="mt-1.5 text-sm font-semibold text-slate-400 leading-relaxed">Действие нельзя будет отменить.</p>
+    <div class="flex gap-3 mt-6">
+      <button type="button" data-close="confirmModal" class="flex-1 rounded-2xl border border-slate-200 bg-white py-3.5 font-extrabold text-slate-700 hover:bg-slate-50 transition">Отмена</button>
+      <button type="button" id="confirmBtn" class="flex-1 rounded-2xl bg-rose-600 text-white py-3.5 font-extrabold shadow-lg shadow-rose-600/25 hover:bg-rose-700 transition">Удалить</button>
+    </div>
+  </div>
+</div>
+
+<!-- Уведомления -->
+<div id="toastContainer" class="fixed top-4 right-4 z-[100] w-[calc(100%-2rem)] max-w-sm space-y-2 pointer-events-none"></div>
+
+<script src="script.js"></script>
+</body>
+</html>

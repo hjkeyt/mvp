@@ -1,0 +1,10 @@
+node_modules/
+.env
+.env.*
+venv/
+__pycache__/
+.vscode/
+.idea/
+.cursor/
+.vercel/
+.DS_Store
